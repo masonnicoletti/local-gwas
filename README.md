@@ -51,35 +51,6 @@ The full environment is defined in [`envs/gwas.yml`](envs/gwas.yml). Each pipeli
 
 ```
 local-gwas/
-├── data/                     
-│   ├── raw/                  #   downloaded inputs
-│   └── processed/            #   intermediate files from manual analysis
-├── bcftools-scripts/         # small bcftools scripts for exploring VCF files
-│   ├── inspect/               
-│   ├── samples/ 
-│   ├── stats/   
-│   ├── subset/ 
-│   ├── variants/   
-│   └── lib.sh
-├── workflow/                 # Nextflow pipeline
-│   ├── main.nf               #   processes and workflow definition
-│   ├── nextflow.config       #   parameters and settings
-│   ├── bin/                  
-│   ├── assets/               
-│   └── toy/   
-├── work/                     # Nextflow's working directories
-├── params/                   # parameter file per analysis
-├── envs/                     # conda environment
-├── scripts/                  # standalone scripts
-│   ├── nf.sh                 
-│   ├── validate_pipeline.sh      
-│   └── ...                   
-├── results/                  # pipeline outputs
-├── logs/                     # Nextflow logs, reports, and timeline
-├── docs/                     # extended walkthrough, data reference, and figures
-└── README.md
-
-local-gwas/
 ├── README.md
 ├── envs/                     # conda environment 
 ├── params/                   # parameter file for analysis
