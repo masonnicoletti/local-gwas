@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: biallelic_snps.sh [OUT]
+# Usage: biallelic.sh [OUT]
 source "$(dirname "$0")/../lib.sh"
 
 # Write a bgzipped VCF containing only biallelic SNPs

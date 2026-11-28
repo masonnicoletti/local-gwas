@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: biallelic_snps.sh
+# Usage: biallelic.sh
 source "$(dirname "$0")/../lib.sh"
 
 # Count biallelic SNPs

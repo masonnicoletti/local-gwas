@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: run_stats.sh
+# Usage: record_stats.sh
 source "$(dirname "$0")/../lib.sh"
 
 # Run bcftools stats once and save the report
