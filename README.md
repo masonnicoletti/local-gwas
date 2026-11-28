@@ -1,268 +1,159 @@
 # local-gwas
-A basic setup for GWAS workflows
+A reproducible setup for genome-wide association studies
 
----
+![Manhattan plots with and without ancestry adjustment](docs/figures/manhattan.png)
 
-## Starting Notes
+## Overview
 
-#### Data
+This repository is meant to serve as a template for running genome-wide association analyses on a local machine. It takes raw genotype data through variant and sample quality control, relatedness filtering, linkage-disequilibrium pruning, and principal component analysis, then tests every variant for association with a trait. The workflow was initially completed manually, then automated into a Nextflow pipeline that generates analysis results.
 
-**Genotypes:** 1000 Genomes Project Phase 3
-  - 2,504 Samples
-  - Reference: GRCh37
-  - Chromosome 22 (10 GB)
+The goal of this project is to ensure that an analysis can be rerun or adapted to new genotype data and phenotypes without rewriting code. This project was built on a fully worked example using genotype data from the 1000 Genomes Project paired with a simulated quantitative trait with known causal variants.
 
-**Phenotypes:** simulated
+## Data
 
+**My data for this experiment:**
 
-#### Software
+| | |
+|---|---|
+| Source | [1000 Genomes Project, Phase 3](https://www.internationalgenome.org/) (release 20130502) |
+| Retrieved | 2026-11-20 |
+| Region | Chromosome 22 |
+| Reference build | GRCh37 (hs37d5) |
+| Samples | 2,504 individuals from 26 populations |
+| Variants | 1,103,547 records, 1,055,454 biallelic SNPs |
+| Phenotype | Simulated quantitative trait with 10 causal variants explaining 30% of trait variance |
 
-**Tools:**
-- PLINK 2.0
-- PLINK 1.9
-- bcftools
-- Python
-- R
-- Nextflow
-- qqman
+**Data Files**
 
-**Environment:**
-- MacOS (Apple silicon, arm64)
-- Conda (Miniforge)
+| Input | Format | Parameter |
+|---|---|---|
+| Genotypes | bgzipped VCF with a `.tbi` index | `--vcf` |
+| Dataset name | Prefix used for all output files | `--id` |
+| Phenotype | Tab-separated: `#IID` column plus one trait column | `--pheno` (required) |
+| Answer key | CSV of causal variants (simulated traits only) | `--key` (optional) |
 
+## Software
 
-#### Phases Overview
-1. Setup
-2. Prep Data
-3. Quality Control
-4. Population Structure
-5. Phenotype Simulation
-6. Association Testing
-7. Stress Test
-8. Pipeline Setup
+| Tool | Version | Role in this project | Documentation |
+|---|---|---|---|
+| PLINK 2 | 2.0.0-b.1.4 | Command-line tool for quality control and analysis of genomic data | [cog-genomics.org/plink/2.0](https://www.cog-genomics.org/plink/2.0/) |
+| PLINK 1.9 | 1.9.0 | Command-line tool for legacy `.bed/.bim/.fam` format conversion | [cog-genomics.org/plink](https://www.cog-genomics.org/plink/) |
+| bcftools | 1.25 | Command-line tool for inspecting, filtering, and summarizing VCF files | [samtools.github.io/bcftools](https://samtools.github.io/bcftools/bcftools.html) |
+| Nextflow | 26.10.7 | Workflow manager for bioinformatics data | [nextflow.io/docs](https://www.nextflow.io/docs/latest/) |
+| OpenJDK | 21 | Java runtime required by Nextflow | [openjdk.org](https://openjdk.org/) |
+| Python | 3.12 | Scripting language for phenotype simulation, plotting, and reporting | [docs.python.org](https://docs.python.org/3/) |
+| pandas / NumPy / SciPy / Matplotlib | 3.1 / 2.5 / 1.18 / 3.11 | Python libraries for data handling, statistics, and figures | [pandas](https://pandas.pydata.org/docs/) · [NumPy](https://numpy.org/doc/) · [SciPy](https://docs.scipy.org/doc/scipy/) · [Matplotlib](https://matplotlib.org/stable/) |
+| Miniforge (conda) | 26.9 | Package and environment manager, using conda-forge and Bioconda | [conda-forge/miniforge](https://github.com/conda-forge/miniforge) · [Bioconda](https://bioconda.github.io/) |
 
-----
+The full environment is defined in [`envs/gwas.yml`](envs/gwas.yml). Each pipeline run writes the exact tool versions it used to `results/pipeline/report/versions.txt`. Developed and tested on macOS (Apple silicon, arm64).
 
 ## Project layout
 
 ```
-gwas-project/
-├── data/
-│   ├── raw/          # downloaded files
-│   └── processed/    # PLINK files after processing
-├── results/          # plots, association output
-├── scripts/          # standalone scripts for manual workflow
-├── workflow/         # Nextflow pipeline
-│   ├── main.nf
-│   ├── nextflow.config
-│   └── modules/
-├── envs/gwas.yml     # conda environment
-├── logs/
+local-gwas/
+├── data/                     
+│   ├── raw/                  #   downloaded inputs
+│   └── processed/            #   intermediate files from manual analysis
+├── bcftools-scripts/         # small bcftools scripts for exploring VCF files
+│   ├── inspect/               
+│   ├── samples/ 
+│   ├── stats/   
+│   ├── subset/ 
+│   ├── variants/   
+│   └── lib.sh
+├── workflow/                 # Nextflow pipeline
+│   ├── main.nf               #   processes and workflow definition
+│   ├── nextflow.config       #   parameters and settings
+│   ├── bin/                  
+│   ├── assets/               
+│   └── toy/   
+├── work/                     # Nextflow's working directories
+├── params/                   # parameter file per analysis
+├── envs/                     # conda environment
+├── scripts/                  # standalone scripts
+│   ├── nf.sh                 
+│   ├── validate_pipeline.sh      
+│   └── ...                   
+├── results/                  # pipeline outputs
+├── logs/                     # Nextflow logs, reports, and timeline
+├── docs/                     # extended walkthrough, data reference, and figures
 └── README.md
 ```
 
-## Raw data (`data/raw/`)
+## Project Phases
 
-Source: 1000 Genomes Phase 3, GRCh37 (`https://ftp.1000genomes.ebi.ac.uk/vol1/ftp/release/20130502/`)
+| Step | Phase | Goal |
+|---|---|---|
+| 1 | Setup | Reproducible software environment |
+| 2 | Prep data | Convert raw VCF to analysis format |
+| 3 | Quality control | Remove unreliable variants and related samples |
+| 4 | Population structure | Measure ancestry as principal components |
+| 5 | Phenotype simulation | Generate trait data |
+| 6 | Association testing | Test variants against the phenotype |
+| 7 | Stress test | Correct for confounding |
+| 8 | Pipeline setup | Automated steps 2-6 and validated |
 
-Retrieved: 2026-11-20
+File-by-file outputs are in [docs/processed_data.md](docs/processed_data.md).
 
-| Title | File name | Description | Size |
-|---|---|---|---|
-| chr22 genotypes | `ALL.chr22.phase3_shapeit2_mvncall_integrated_v5b.20130502.genotypes.vcf.gz` | Phased genotypes for all 2,504 samples on chromosome 22 as compressed VCF | 197 MB |
-| chr22 genotype index | `ALL.chr22.phase3_shapeit2_mvncall_integrated_v5b.20130502.genotypes.vcf.gz.tbi` | Tabix index for bcftools efficiency | 36 KB |
-| Sample panel | `integrated_call_samples_v3.20130502.ALL.panel` | Maps each sample to its population, super-population, and sex | 55 KB |
-| Related individuals | `20140625_related_individuals.txt` | Samples flagged as related to others in the release | 1.2 KB |
+### 1. Setup
+**Goal:** build the software environment.
+- Install Miniforge and create the environment from `envs/gwas.yml`.
+- Verify that `plink2`, `bcftools`, and `nextflow` run, and that Java comes from the environment.
+- Exclude data, results, and Nextflow working files from git.
 
-## Processed data (`data/processed/`)
+**Output:** an activated `gwas` environment with pinned versions.
 
-Input: raw chr22 VCF 
+### 2. Prep data
+**Goal:** understand the raw data and convert it to PLINK 2 format.
+- Download the VCF, its index, and sample metadata (population labels).
+- Inspect the header, samples, and variant types with bcftools.
+- Convert to PLINK 2 format, keeping biallelic SNPs and assigning unique `chr:pos:ref:alt` IDs.
 
-Generated: 2026-11-20 
+**Output:** `.pgen/.pvar/.psam` fileset.
 
-Tool: PLINK v2.0.0-b.1.4
+### 3. Quality control
+**Goal:** remove variants and samples that would produce unreliable or misleading results.
+- **Variant QC:** filter on missingness and minor allele frequency. Examine Hardy-Weinberg equilibrium within ancestry groups, not in the pooled sample.
+- **Sample QC:** check per-sample missingness and heterozygosity, and remove one member of each related pair.
 
-All filtered datasets contain **2,504 samples** and **1,055,454 variants** (biallelic SNPs on chr22).
+**Output:** an analysis-ready, unrelated dataset.
 
-### 1. PLINK 2 conversion (`chr22_snps`)
+### 4. Population structure
+**Goal:** capture ancestry so it can be adjusted for in association tests.
+- Prune variants in linkage disequilibrium so correlated blocks don't dominate.
+- Run PCA on the pruned variants and plot the top components by population.
 
-Created with:
-```bash
-plink2 --vcf $VCF --snps-only just-acgt --min-alleles 2 --max-alleles 2 \
-  --set-all-var-ids '@:#:$r:$a' --make-pgen --out data/processed/chr22_snps
-```
-Of 1,103,547 variants in the VCF, 48,093 were excluded (multiallelic sites, indels, structural variants, and non-ACGT alleles). Variant IDs follow the format `chr:pos:ref:alt`.
+**Output:** principal components (`.eigenvec`) and variance per component (`.eigenval`).
 
-| Title | File name | Description | Size |
-|---|---|---|---|
-| Genotypes | `chr22_snps.pgen` | PLINK 2 binary genotype matrix (samples × variants) | 76 MB |
-| Variant info | `chr22_snps.pvar` | Text table of variants: chromosome, position, ID, REF, ALT, INFO | 156 MB |
-| Sample info | `chr22_snps.psam` | Text table of 2,504 sample IDs | 27 KB |
-| Conversion log | `chr22_snps.log` | PLINK's record of the run | 1.3 KB |
+### 5. Phenotype simulation
+**Goal:** create a trait whose causal variants are known, so results can be checked against the truth.
+- Pick causal variants at random from common, pruned variants.
+- Assign effect sizes so the variants explain a chosen share of trait variance, then add noise.
+- Save the answer key separately.
 
-### 2. PLINK 1 conversion (`chr22_snps_bed`)
+**Output:** phenotype file and causal-variant answer key.
 
-Created with:
-```bash
-plink2 --pfile data/processed/chr22_snps --make-bed --out data/processed/chr22_snps_bed
-```
-Same data as above in the older `.bed/.bim/.fam` format, kept for comparison and for tools that require it.
+**If real data is available, skip this phase and supply a measured phenotype.**
 
-| Title | File name | Description | Size |
-|---|---|---|---|
-| Genotypes | `chr22_snps_bed.bed` | PLINK 1 binary genotypes, fixed 2 bits per genotype (SNP-major) | 631 MB |
-| Variant info | `chr22_snps_bed.bim` | Text table of variants: chromosome, ID, genetic distance, position, allele 1, allele 2 | 35 MB |
-| Sample info | `chr22_snps_bed.fam` | Text table of samples: family ID, individual ID, parental IDs, sex, phenotype | 47 KB |
-| Conversion log | `chr22_snps_bed.log` | PLINK's record of the format conversion | 822 B |
+### 6. Association testing
+**Goal:** test every variant for association with the trait.
+- Run linear regression per variant, without covariates and with principal components.
+- Make Manhattan and QQ plots and compute the genomic inflation factor (λ).
+- Compare hits against the answer key, if one exists.
 
-### 3. Variant QC (`chr22_varqc`)
+**Output:** per-variant results, plots, and a summary table.
 
-Created with:
-```bash
-plink2 --pfile data/processed/chr22_snps --geno 0.02 --maf 0.01 \
-  --make-pgen --out data/processed/chr22_varqc
-```
+### 7. Stress test
+**Goal:** see what confounding by population structure looks like and how well the correction works.
+- Simulate a trait with no genetic effect, driven only by population-level environment.
+- Run association with no covariates, with increasing numbers of PCs, and with population labels.
 
-| Step | Filter | Removed | Remaining |
-|---|---|---|---|
-| Start | biallelic SNPs (`chr22_snps`) | n/a | 1,055,454 |
-| Missingness | `--geno 0.02` | 0 | 1,055,454 |
-| Minor allele frequency | `--maf 0.01` | 884,505 | 170,949 |
+**Output:** comparison of λ and false positives across covariate choices.
 
-| Title | File name | Description | Size |
-|---|---|---|---|
-| Genotypes | `chr22_varqc.pgen` | PLINK 2 genotypes after variant QC | 58 MB |
-| Variant info | `chr22_varqc.pvar` | Variant table for the retained variants | 28 MB |
-| Sample info | `chr22_varqc.psam` | Same 2,504 samples as before | 27 KB |
-| QC log | `chr22_varqc.log` | PLINK's record of the filter run | 1.1 KB |
+### 8. Pipeline setup
+**Goal:** automate phases 2–6 so the analysis reruns with one command.
+- Port each manual step into a Nextflow process, one stage at a time.
+- Expose thresholds as parameters and record tool versions with every run.
+- Validate a clean run against the manual reference values, then confirm that `-resume` reruns only what changed.
 
-**QC decisions**
-- **Missingness:** `--geno 0.02` removed nothing. The data are imputed and complete, so this filter is a safeguard here.
-- **MAF ≥ 1%:** rare variants have almost no power and unstable estimates, and a variant with one carrier is driven by one person. 83.8% of variants were rare.
-- **HWE not applied to the pooled sample.** 24.5% of retained variants fail at p < 1e-6 in the pooled data versus 0.9% in the European-only subset. The difference is mostly population structure (Wahlund effect, a heterozygote deficit from mixing populations), not genotyping error.
-
-### 4. Kinship files (`chr22_unrelated`)
-
-Created with:
-```bash
-plink2 --pfile data/processed/chr22_varqc \
-  --king-cutoff 0.0884 \
-  --out data/processed/chr22_unrelated
-```
-
-| Title | File name | Description | Size |
-|---|---|---|---|
-| Kept samples | `chr22_unrelated.king.cutoff.in.id` | Samples kept after removing relatives at kinship ≥ 0.0884 | 19 KB |
-| Removed samples | `chr22_unrelated.king.cutoff.out.id` | Samples removed for relatedness | 661 B |
-| Kinship log | `chr22_unrelated.log` | PLINK's record of the `--king-cutoff` run | 1.1 KB |
-
-**Kinship filtering:** 82 removed samples
-
-### 5. Sample-QC dataset (`chr22_sampleqc`)
-
-Created with:
-```bash
-plink2 --pfile data/processed/chr22_varqc \
-  --keep data/processed/chr22_unrelated.king.cutoff.in.id \
-  --make-pgen --out data/processed/chr22_sampleqc
-```
-
-| Title | File name | Description | Size |
-|---|---|---|---|
-| Genotypes | `chr22_sampleqc.pgen` | PLINK 2 genotypes after variant and sample QC | 56 MB |
-| Variant info | `chr22_sampleqc.pvar` | Variant table (unchanged from `chr22_varqc`, 170,949 variants) | 28 MB |
-| Sample info | `chr22_sampleqc.psam` | Sample table for the 2,422 retained samples | 27 KB |
-| QC log | `chr22_sampleqc.log` | PLINK's record of the run | 1013 B |
-
-### 6. LD pruning (`chr22_pruned`)
-
-Created with:
-```bash
-plink2 --pfile data/processed/chr22_sampleqc \
-  --indep-pairwise 1000 50 0.2 \
-  --out data/processed/chr22_pruned
-```
-
-| Title | File name | Description | Size |
-|---|---|---|---|
-| Kept variants | `chr22_pruned.prune.in` | IDs of the 14,744 variants retained after LD pruning | 231 KB |
-| Removed variants | `chr22_pruned.prune.out` | IDs of the 156,205 variants removed for high LD | 2.4 MB |
-| Pruning log | `chr22_pruned.log` | PLINK's record of the pruning run | 908 B |
-
-**Why prune:** nearby variants are correlated (linkage disequilibrium), so a block of correlated variants would cause LD structure to dominate PCA instead of ancestry. Pruning keeps one representative per correlated cluster.
-
-**Result:** 14,744 variants kept (8.6%) from 170,949. Pruning writes variant lists only; it does not create a new genotype dataset.
-
-### 7. Simulated phenotype
-
-| Title | File name | Description | Size |
-|---|---|---|---|
-| Causal variant IDs | `data/processed/causal_ids.txt` | The 10 selected variant IDs | 160 B |
-| Causal genotypes | `data/processed/causal_genotypes.raw` | Additive genotypes (0/1/2) of the 10 causal variants | 93 KB |
-| Export log | `data/processed/causal_genotypes.log` | PLINK's record of the run | 854 B |
-| Phenotype | `data/processed/pheno.txt` | Simulated traits | 66 KB |
-| Answer key | `data/processed/causal_key.csv` | Saved causal variants | 829 B |
-
-**Limitations:** the trait is abstract, not a real phenotype. A real trait would spread its heritability over thousands of variants genome-wide, each with a tiny effect, and would need far more samples. All effects here are concentrated on one chromosome.
-
-## Phases
-
-### Phase 0: Setup
-- [x] Install Miniforge, create the conda environment from `envs/gwas.yml`
-- [x] Verify `plink2`, `bcftools`, `nextflow` all run
-- [x] Initialize git repo and project directories
-
-### Phase 1: Look at the data
-- [x] Download chr22 from 1000 Genomes Phase 3
-- [x] Inspect the VCF (header, records, genotype encoding)
-- [x] Convert to PLINK binary format; understand `.bed/.bim/.fam`
-
-### Phase 2: Variant and sample QC
-- [x] Variant filters: call rate, minor allele frequency, Hardy-Weinberg
-- [x] Sample filters: missingness, heterozygosity, relatedness
-- [x] Record how many variants/samples each filter removes, and why
-
-### Phase 3: Population structure
-- [x] LD pruning
-- [x] PCA
-- [x] Plot PC1 vs PC2 colored by population
-
-### Phase 4: Simulate the phenotype
-- [x] Write a Python script: choose causal SNPs, effect sizes, noise
-- [x] Save the true causal SNPs separately as the answer key
-
-### Phase 5: Association testing
-- [x] Run `plink2 --glm` with and without PC covariates
-- [x] Manhattan plot, QQ plot, genomic inflation factor (λ)
-- [x] Check whether the planted signals are recovered
-
-### Phase 6: Break it on purpose
-- [x] Build a phenotype confounded with ancestry
-- [x] Run association without PCs; observe λ inflation and false positives
-- [x] Add PCs back; observe the correction
-
-### Phase 7: Port to Nextflow
-Convert the working manual steps into a pipeline, one process at a time, checking
-each against the manual results.
-- [x] 7a. Nextflow basics: processes, channels, `workflow` block (toy example first)
-- [x] 7b. Port conversion + QC as processes
-- [x] 7c. Port LD pruning + PCA
-- [x] 7d. Port association + plotting
-- [x] 7e. Parameterize in `nextflow.config` (input paths, thresholds, covariate on/off)
-- [x] 7f. Verify the pipeline reproduces the manual results; try `-resume`
-
-### Phase 8 (optional): Extensions
-- LD clumping and gene annotation of top hits
-- Mixed-model association (REGENIE)
-- Heritability (LDSC), polygenic scores
-- Real data: public summary statistics (GWAS Catalog, Pan-UK Biobank)
-
----
-
-## Additional Notes
-
-#### Data Options
-
-- 1000 Genomes
-- Arabidopsis thaliana
-
+**Output:** `workflow/main.nf`, a parameter file per analysis, and a validation script.
