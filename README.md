@@ -1,13 +1,13 @@
 # local-gwas
 A reproducible setup for genome-wide association studies
 
-![Manhattan plots with and without ancestry adjustment](docs/figures/manhattan.png)
-
 ## Overview
 
-This repository is meant to serve as a template for running genome-wide association analyses on a local machine. It takes raw genotype data through variant and sample quality control, relatedness filtering, linkage-disequilibrium pruning, and principal component analysis, then tests every variant for association with a trait. The workflow was initially completed manually, then automated into a Nextflow pipeline that generates analysis results.
+This repository is meant to serve as a template for running a genome-wide association analysis on a local machine. It takes raw genotype data in VCF format through variant and sample quality control, relatedness filtering, linkage-disequilibrium pruning, and principal component analysis, then tests every variant for association with a trait, with and without adjustment for ancestry. The workflow was initially completed manually, then automated into a Nextflow pipeline that reproduced the analysis results.
 
 The goal of this project is to ensure that an analysis can be rerun or adapted to new genotype data and phenotypes without rewriting code. This project was built on a fully worked example using genotype data from the 1000 Genomes Project paired with a simulated quantitative trait with known causal variants.
+
+![Manhattan plots with and without ancestry adjustment](docs/figures/manhattan.png)
 
 ## Data
 
