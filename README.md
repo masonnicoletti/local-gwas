@@ -20,29 +20,29 @@ The goal of this project is to ensure that an analysis can be rerun or adapted t
 | Region | Chromosome 22 |
 | Reference build | GRCh37 (hs37d5) |
 | Samples | 2,504 individuals from 26 populations |
-| Variants | 1,103,547 records, 1,055,454 biallelic SNPs |
+| Variants | 1,103,547 records |
 | Phenotype | Simulated quantitative trait with 10 causal variants explaining 30% of trait variance |
 
 **Data Files**
 
-| Input | Format | Parameter |
-|---|---|---|
-| Genotypes | bgzipped VCF with a `.tbi` index | `--vcf` |
-| Dataset name | Prefix used for all output files | `--id` |
-| Phenotype | Tab-separated: `#IID` column plus one trait column | `--pheno` (required) |
-| Answer key | CSV of causal variants (simulated traits only) | `--key` (optional) |
+| Input | Format | Parameter | Required | 
+|---|---|---|---|
+| Genotypes | bgzipped VCF with a `.tbi` index | `--vcf` | [x] |
+| Dataset name | Prefix used for all output files | `--id` | [x] |
+| Phenotype | Tab-separated: `#IID` column plus one trait column | `--pheno` | [x] |
+| Answer key | CSV of causal variants (simulated traits only) | `--key` | [ ] |
 
 ## Software
 
 | Tool | Version | Role in this project | Documentation |
 |---|---|---|---|
 | PLINK 2 | 2.0.0-b.1.4 | Command-line tool for quality control and analysis of genomic data | [cog-genomics.org/plink/2.0](https://www.cog-genomics.org/plink/2.0/) |
-| PLINK 1.9 | 1.9.0 | Command-line tool for legacy `.bed/.bim/.fam` format conversion | [cog-genomics.org/plink](https://www.cog-genomics.org/plink/) |
+| PLINK 1.9 | 1.9.0 | Command-line tool for legacy files | [cog-genomics.org/plink](https://www.cog-genomics.org/plink/) |
 | bcftools | 1.25 | Command-line tool for inspecting, filtering, and summarizing VCF files | [samtools.github.io/bcftools](https://samtools.github.io/bcftools/bcftools.html) |
 | Nextflow | 26.10.7 | Workflow manager for bioinformatics data | [nextflow.io/docs](https://www.nextflow.io/docs/latest/) |
 | OpenJDK | 21 | Java runtime required by Nextflow | [openjdk.org](https://openjdk.org/) |
-| Python | 3.12 | Scripting language for phenotype simulation, plotting, and reporting | [docs.python.org](https://docs.python.org/3/) |
-| pandas / NumPy / SciPy / Matplotlib | 3.1 / 2.5 / 1.18 / 3.11 | Python libraries for data handling, statistics, and figures | [pandas](https://pandas.pydata.org/docs/) · [NumPy](https://numpy.org/doc/) · [SciPy](https://docs.scipy.org/doc/scipy/) · [Matplotlib](https://matplotlib.org/stable/) |
+| Python | 3.12 | Scripting for phenotype simulation, plotting, and reporting | [docs.python.org](https://docs.python.org/3/) |
+| pandas / NumPy / SciPy / Matplotlib | 3.1 / 2.5 / 1.18 / 3.11 | Libraries for data handling, statistics, and figures | [pandas](https://pandas.pydata.org/docs/) · [NumPy](https://numpy.org/doc/) · [SciPy](https://docs.scipy.org/doc/scipy/) · [Matplotlib](https://matplotlib.org/stable/) |
 | Miniforge (conda) | 26.9 | Package and environment manager, using conda-forge and Bioconda | [conda-forge/miniforge](https://github.com/conda-forge/miniforge) · [Bioconda](https://bioconda.github.io/) |
 
 The full environment is defined in [`envs/gwas.yml`](envs/gwas.yml). Each pipeline run writes the exact tool versions it used to `results/pipeline/report/versions.txt`. Developed and tested on macOS (Apple silicon, arm64).
@@ -78,6 +78,37 @@ local-gwas/
 ├── logs/                     # Nextflow logs, reports, and timeline
 ├── docs/                     # extended walkthrough, data reference, and figures
 └── README.md
+
+local-gwas/
+├── README.md
+├── envs/                     # conda environment 
+├── params/                   # parameter file for analysis
+├── workflow/                 # Nextflow pipeline
+│   ├── main.nf               #   processes and workflow definition
+│   ├── nextflow.config       #   default parameters and report settings
+│   ├── bin/                  
+│   ├── assets/               
+│   └── toy/                  
+├── scripts/                  # standalone scripts
+│   ├── nf.sh                 
+│   ├── validate_pipeline.sh  
+│   └── ...                   
+├── bcftools-scripts/         # small bcftools scripts for exploring VCF files
+│   ├── lib.sh                
+│   ├── inspect/              
+│   ├── samples/              
+│   ├── variants/             
+│   ├── stats/                
+│   └── subset/               
+├── docs/                     # walkthrough, data reference, and figures
+│
+│   [Generated, not tracked]
+├── data/
+│   ├── raw/                  #   downloaded inputs
+│   └── processed/            #   intermediate files from manual analysis
+├── results/                  # analysis and pipeline outputs
+├── logs/                     # Nextflow logs, reports, and timeline
+└── work/                     # Nextflow task directories
 ```
 
 ## Project Phases
@@ -91,7 +122,7 @@ local-gwas/
 | 5 | Phenotype simulation | Generate trait data |
 | 6 | Association testing | Test variants against the phenotype |
 | 7 | Stress test | Correct for confounding |
-| 8 | Pipeline setup | Automated steps 2-6 and validated |
+| 8 | Pipeline setup | Automate steps 2-6 and validated |
 
 File-by-file outputs are in [docs/processed_data.md](docs/processed_data.md).
 
